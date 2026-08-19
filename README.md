@@ -1,11 +1,11 @@
 # AndmtaBot
 
 > **«እያንዳንዱ በተቀበለው የጸጋ ስጦታ መጠን እግዚአብሔርን ልዩ ልዩ ጸጋ መልካም መጋቢዎች ሆነችሁ፥ እርስ በእርሳችሁ አገልግሉ።»**  
-> — *፩ኛ የጴጥሮስ መልእክት ፬:፲*
+> *፩ኛ የጴጥሮስ መልእክት ፬:፲*
 
 ## About
 
-**AndmtaBot** is a collaborative Bible-study platform built on Telegram. It allows users to create and participate in Bible-study quizzes while providing a shared workspace for creating, organizing, collaborating on, and analyzing study materials. The project is intended to serve the **Gibi Gubae** community by providing a common platform where members can contribute their knowledge, skills, and work for the benefit of others.
+**AndmtaBot** is a collaborative Bible study platform built on Telegram. It allows users to create and participate in Bible-study quizzes while providing a shared workspace for creating, organizing, collaborating on, and analyzing study materials. The project is intended to serve the **Gibi Gubae** community by providing a common platform where members can contribute their knowledge, skills, and work for the benefit of others.
 
 For the complete product description and planned functionality, see:
 
