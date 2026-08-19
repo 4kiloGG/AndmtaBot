@@ -1,9 +1,11 @@
-````markdown
+
 # AndemtaBot
+> **«እያንዳንዱ በተቀበለው የጸጋ ስጦታ መጠን እግዚአብሔርን ልዩ ልዩ ጸጋ መልካም መጋቢዎች ሆነችሁ፥ እርስ በእርሳችሁ አገልግሉ።»**  
+> — *፩ኛ የጴጥሮስ መልእክት ፬:፲*
 
 ## Overview
 
-The **Bible Study Telegram Bot** is a collaborative Bible-study and quiz management platform built directly within Telegram. It combines the familiar functionality of Telegram bots with powerful tools for creating, sharing, managing, analyzing, and collaborating on Bible-study workbooks and quizzes.
+The **AndemtaBot** is a collaborative Bible-study and quiz management platform built directly within Telegram. It combines the familiar functionality of Telegram bots with powerful tools for creating, sharing, managing, analyzing, and collaborating on Bible-study workbooks and quizzes.
 
 The platform is designed for individuals, study groups, churches, teachers, and administrators who want to organize Bible-study activities, conduct quizzes, track participation, and gain meaningful insights from study and quiz data all without requiring users to leave Telegram.
 
