@@ -9,7 +9,8 @@ The **AndemtaBot** is a collaborative Bible-study and quiz management platform b
 
 The platform is designed for individuals, study groups, churches, teachers, and administrators who want to organize Bible-study activities, conduct quizzes, track participation, and gain meaningful insights from study and quiz data all without requiring users to leave Telegram.
 
-It will be organized around **workbooks**. A workbook can contain multiple quizzes and can be shared with other users according to permissions defined by its creator. The bot will inherit all the functionalities of the official telegram bot.
+It will be organized around **workbooks**. A workbook can contain multiple quizzes and can be shared with other users according to permissions defined by its creator. 
+# **The bot will inherit all the functionalities of the official telegram bot.**
 
 ---
 
