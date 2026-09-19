@@ -32,6 +32,7 @@ class Settings:
     debug: bool = False
     api_v1_prefix: str = "/api/v1"
     database_url: str = "postgresql+asyncpg://andmtabot:andmtabot@localhost:5432/andmtabot"
+    auto_create_db: bool = True
     redis_url: str = "redis://localhost:6379/0"
     telegram_bot_token: str = ""
 
@@ -43,6 +44,7 @@ class Settings:
             debug=_bool_env("DEBUG", cls.debug),
             api_v1_prefix=_env("API_V1_PREFIX", cls.api_v1_prefix),
             database_url=_env("DATABASE_URL", cls.database_url),
+            auto_create_db=_bool_env("AUTO_CREATE_DB", cls.auto_create_db),
             redis_url=_env("REDIS_URL", cls.redis_url),
             telegram_bot_token=_env("TELEGRAM_BOT_TOKEN", cls.telegram_bot_token),
         )
