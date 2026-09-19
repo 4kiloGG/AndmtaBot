@@ -9,7 +9,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from os import environ
 
-
 ENV_PREFIX = "ANDMTABOT_"
 
 
@@ -37,7 +36,7 @@ class Settings:
     telegram_bot_token: str = ""
 
     @classmethod
-    def from_env(cls) -> "Settings":
+    def from_env(cls) -> Settings:
         return cls(
             app_name=_env("APP_NAME", cls.app_name),
             environment=_env("ENVIRONMENT", cls.environment),
