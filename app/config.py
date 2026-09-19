@@ -1,0 +1,52 @@
+"""Application settings loaded from environment variables.
+
+This module intentionally uses only the Python standard library so basic tests
+can run before third-party dependencies are installed.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from os import environ
+
+
+ENV_PREFIX = "ANDMTABOT_"
+
+
+def _env(name: str, default: str) -> str:
+    return environ.get(f"{ENV_PREFIX}{name}", default)
+
+
+def _bool_env(name: str, default: bool) -> bool:
+    raw_value = environ.get(f"{ENV_PREFIX}{name}")
+    if raw_value is None:
+        return default
+
+    return raw_value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+@dataclass(frozen=True)
+class Settings:
+    app_name: str = "AndmtaBot"
+    environment: str = "local"
+    debug: bool = False
+    api_v1_prefix: str = "/api/v1"
+    database_url: str = "postgresql+asyncpg://andmtabot:andmtabot@localhost:5432/andmtabot"
+    redis_url: str = "redis://localhost:6379/0"
+    telegram_bot_token: str = ""
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        return cls(
+            app_name=_env("APP_NAME", cls.app_name),
+            environment=_env("ENVIRONMENT", cls.environment),
+            debug=_bool_env("DEBUG", cls.debug),
+            api_v1_prefix=_env("API_V1_PREFIX", cls.api_v1_prefix),
+            database_url=_env("DATABASE_URL", cls.database_url),
+            redis_url=_env("REDIS_URL", cls.redis_url),
+            telegram_bot_token=_env("TELEGRAM_BOT_TOKEN", cls.telegram_bot_token),
+        )
+
+
+def get_settings() -> Settings:
+    return Settings.from_env()
