@@ -150,6 +150,21 @@ async def get_quiz(quiz_id: int, session: DbSession) -> Quiz:
     return await _get_quiz(session, quiz_id)
 
 
+@router.get(
+    "/workbooks/{workbook_id}/quizzes",
+    response_model=list[QuizResponse],
+    tags=["quizzes"],
+)
+async def list_quizzes(workbook_id: int, session: DbSession) -> list[Quiz]:
+    workbook = await session.get(Workbook, workbook_id)
+    if workbook is None:
+        raise HTTPException(status_code=404, detail="Workbook not found")
+    result = await session.execute(
+        select(Quiz).where(Quiz.workbook_id == workbook_id).order_by(Quiz.id)
+    )
+    return list(result.scalars().all())
+
+
 @router.post("/quizzes/{quiz_id}/publish", response_model=QuizResponse, tags=["quizzes"])
 async def publish_quiz(quiz_id: int, session: DbSession) -> Quiz:
     quiz = await _get_quiz(session, quiz_id)

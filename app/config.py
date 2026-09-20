@@ -30,6 +30,7 @@ class Settings:
     environment: str = "local"
     debug: bool = False
     api_v1_prefix: str = "/api/v1"
+    api_base_url: str = "http://127.0.0.1:8000/api/v1"
     database_url: str = "postgresql+asyncpg://andmtabot:andmtabot@localhost:5432/andmtabot"
     auto_create_db: bool = True
     redis_url: str = "redis://localhost:6379/0"
@@ -42,6 +43,7 @@ class Settings:
             environment=_env("ENVIRONMENT", cls.environment),
             debug=_bool_env("DEBUG", cls.debug),
             api_v1_prefix=_env("API_V1_PREFIX", cls.api_v1_prefix),
+            api_base_url=_env("API_BASE_URL", cls.api_base_url),
             database_url=_env("DATABASE_URL", cls.database_url),
             auto_create_db=_bool_env("AUTO_CREATE_DB", cls.auto_create_db),
             redis_url=_env("REDIS_URL", cls.redis_url),

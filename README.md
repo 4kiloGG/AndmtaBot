@@ -168,6 +168,12 @@ Run the API locally:
 uvicorn app.main:app --reload
 ```
 
+Run the Telegram bot after setting `ANDMTABOT_TELEGRAM_BOT_TOKEN` and starting the API:
+
+```bash
+andmtabot-bot
+```
+
 Run the current standard-library checks:
 
 ```bash
