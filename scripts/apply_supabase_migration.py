@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 from urllib.parse import urlparse
 
-from sqlalchemy.ext.asyncio import create_async_engine
+import asyncpg  # type: ignore[import-untyped]
 
 MIGRATION = (
     Path(__file__).parents[1] / "supabase" / "migrations" / "20260920000000_initial_schema.sql"
@@ -36,12 +36,13 @@ async def apply_migration() -> None:
 
     parsed = urlparse(database_url)
     print(f"Applying schema to PostgreSQL host: {parsed.hostname or '<unknown>'}")
-    engine = create_async_engine(database_url, connect_args={"ssl": "require"})
+    asyncpg_url = database_url.replace("postgresql+asyncpg://", "postgresql://", 1)
+    connection = await asyncpg.connect(asyncpg_url, ssl="require", statement_cache_size=0)
     try:
-        async with engine.begin() as connection:
-            await connection.exec_driver_sql(MIGRATION.read_text())
+        async with connection.transaction():
+            await connection.execute(MIGRATION.read_text())
     finally:
-        await engine.dispose()
+        await connection.close()
     print("Supabase schema migration applied.")
 
 
