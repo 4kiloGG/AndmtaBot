@@ -52,6 +52,12 @@ class BackendClient:
             ),
         )
 
+    async def get_commands(self, telegram_id: int) -> list[dict[str, Any]]:
+        return cast(
+            list[dict[str, Any]],
+            await self._request("GET", f"/users/{telegram_id}/commands", telegram_id=telegram_id),
+        )
+
     async def create_workbook(self, owner_telegram_id: int, title: str) -> dict[str, Any]:
         return cast(
             dict[str, Any],
@@ -74,9 +80,7 @@ class BackendClient:
             ),
         )
 
-    async def create_quiz(
-        self, workbook_id: int, title: str, telegram_id: int
-    ) -> dict[str, Any]:
+    async def create_quiz(self, workbook_id: int, title: str, telegram_id: int) -> dict[str, Any]:
         return cast(
             dict[str, Any],
             await self._request(
@@ -117,10 +121,18 @@ class BackendClient:
             ),
         )
 
-    async def publish_quiz(self, quiz_id: int, telegram_id: int) -> dict[str, Any]:
+    async def submit_quiz(self, quiz_id: int, telegram_id: int) -> dict[str, Any]:
         return cast(
             dict[str, Any],
-            await self._request("POST", f"/quizzes/{quiz_id}/publish", telegram_id=telegram_id),
+            await self._request(
+                "POST", f"/quizzes/{quiz_id}/submit-approval", telegram_id=telegram_id
+            ),
+        )
+
+    async def approve_quiz(self, quiz_id: int, telegram_id: int) -> dict[str, Any]:
+        return cast(
+            dict[str, Any],
+            await self._request("POST", f"/quizzes/{quiz_id}/approve", telegram_id=telegram_id),
         )
 
     async def start_attempt(self, quiz_id: int, telegram_user_id: int) -> dict[str, Any]:

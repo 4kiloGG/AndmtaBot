@@ -74,20 +74,18 @@ async def new_quiz(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await message.reply_text(f"Quiz created: {quiz['title']} (id: {quiz['id']})")
 
 
-async def publish_quiz(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def submit_quiz(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     message = update.effective_message
     if message is None:
         return
     args = context.args or []
     if len(args) != 1:
-        await message.reply_text("Usage: /publish <quiz_id>")
+        await message.reply_text("Usage: /submitquiz <quiz_id>")
         return
 
     try:
         quiz_id = int(args[0])
-        quiz = await get_backend(context).publish_quiz(
-            quiz_id, user_details(update)["telegram_id"]
-        )
+        quiz = await get_backend(context).submit_quiz(quiz_id, user_details(update)["telegram_id"])
     except ValueError:
         await message.reply_text("The quiz id must be a number.")
         return
@@ -95,6 +93,26 @@ async def publish_quiz(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         await report_backend_error(update, error)
         return
 
+    await message.reply_text(f"Quiz submitted for approval: {quiz['title']}")
+
+
+async def approve_quiz(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    message = update.effective_message
+    if message is None:
+        return
+    args = context.args or []
+    if len(args) != 1:
+        await message.reply_text("Usage: /approvequiz <quiz_id>")
+        return
+    try:
+        quiz_id = int(args[0])
+        quiz = await get_backend(context).approve_quiz(quiz_id, user_details(update)["telegram_id"])
+    except ValueError:
+        await message.reply_text("The quiz id must be a number.")
+        return
+    except BackendError as error:
+        await report_backend_error(update, error)
+        return
     await message.reply_text(f"Quiz published: {quiz['title']}")
 
 
@@ -135,7 +153,7 @@ async def new_question(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     parts = [part.strip() for part in raw.split("|")]
     if len(parts) < 5:
         await message.reply_text(
-            "Usage: /newquestion <quiz_id> | prompt | choice1 | choice2 | correct_index"
+            "Usage: /newquestion <quiz_id> | prompt | choice1 | choice2 | ... | correct_index"
         )
         return
 

@@ -20,6 +20,11 @@ class UserResponse(UserCreate):
     id: int
 
 
+class CommandResponse(BaseModel):
+    name: str
+    description: str
+
+
 class WorkbookCreate(BaseModel):
     owner_telegram_id: int
     title: str = Field(min_length=1, max_length=255)

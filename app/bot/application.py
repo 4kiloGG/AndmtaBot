@@ -19,12 +19,13 @@ from app.bot.handlers.admin import (
 from app.bot.handlers.quiz import answer_callback, take_quiz
 from app.bot.handlers.start import help_command, start
 from app.bot.handlers.workbooks import (
+    approve_quiz,
     list_quizzes,
     list_workbooks,
     new_question,
     new_quiz,
     new_workbook,
-    publish_quiz,
+    submit_quiz,
 )
 from app.config import Settings, get_settings
 
@@ -57,7 +58,9 @@ def build_application(
     application.add_handler(CommandHandler("newquiz", new_quiz))
     application.add_handler(CommandHandler("quizzes", list_quizzes))
     application.add_handler(CommandHandler("newquestion", new_question))
-    application.add_handler(CommandHandler("publish", publish_quiz))
+    application.add_handler(CommandHandler("submitquiz", submit_quiz))
+    application.add_handler(CommandHandler("publish", submit_quiz))
+    application.add_handler(CommandHandler("approvequiz", approve_quiz))
     application.add_handler(CommandHandler("quiz", take_quiz))
     application.add_handler(CommandHandler("admins", list_admins))
     application.add_handler(CommandHandler("grantadmin", grant_admin))

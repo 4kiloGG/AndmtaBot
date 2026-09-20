@@ -10,7 +10,12 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
-from app.core.permission_service import AccessDeniedError, PermissionService
+from app.core.permission_service import (
+    ROLE_LEVELS,
+    AccessDeniedError,
+    PermissionLevel,
+    PermissionService,
+)
 from app.db.session import get_db
 from app.models.entities import (
     Answer,
@@ -30,6 +35,7 @@ from app.schemas.bot import (
     AnswerCreate,
     AttemptCreate,
     AttemptResponse,
+    CommandResponse,
     MemberGrant,
     MemberResponse,
     QuestionCreate,
@@ -63,9 +69,7 @@ async def _get_quiz(session: AsyncSession, quiz_id: int) -> Quiz:
 
 async def _get_current_user(
     session: DbSession,
-    current_telegram_id: Annotated[
-        int | None, Header(alias="X-Telegram-User-Id")
-    ] = None,
+    current_telegram_id: Annotated[int | None, Header(alias="X-Telegram-User-Id")] = None,
 ) -> User:
     if current_telegram_id is None:
         raise HTTPException(status_code=401, detail="Telegram user header is required")
@@ -90,6 +94,14 @@ def _is_system_admin(user: User) -> bool:
 def _require_master_admin(user: User) -> None:
     if user.telegram_id != get_settings().master_admin_telegram_id:
         raise HTTPException(status_code=403, detail="Master admin access is required")
+
+
+async def _has_access(session: AsyncSession, user: User, workbook_id: int, action: str) -> bool:
+    try:
+        await PermissionService(session, get_settings()).require(workbook_id, user, action)
+    except AccessDeniedError:
+        return False
+    return True
 
 
 @router.get("/status", tags=["status"])
@@ -124,6 +136,67 @@ async def get_user(telegram_id: int, current_user: CurrentUser, session: DbSessi
     if telegram_id != current_user.telegram_id and not _is_system_admin(current_user):
         raise HTTPException(status_code=403, detail="You can only view your own profile")
     return await _get_user_by_telegram_id(session, telegram_id)
+
+
+@router.get("/users/{telegram_id}/commands", response_model=list[CommandResponse], tags=["users"])
+async def get_user_commands(
+    telegram_id: int, current_user: CurrentUser, session: DbSession
+) -> list[CommandResponse]:
+    if telegram_id != current_user.telegram_id:
+        raise HTTPException(status_code=403, detail="You can only view your own commands")
+
+    commands = [
+        CommandResponse(name="start", description="Register or refresh your bot access"),
+        CommandResponse(name="help", description="Show your available commands"),
+        CommandResponse(name="newworkbook", description="Create a workbook"),
+        CommandResponse(name="workbooks", description="List your workbooks"),
+        CommandResponse(name="quizzes", description="List published quizzes in a workbook"),
+        CommandResponse(name="quiz", description="Take a published quiz"),
+    ]
+    system_admin = _is_system_admin(current_user)
+    if system_admin:
+        level = PermissionLevel.SYSTEM_ADMIN
+    else:
+        result = await session.execute(
+            select(WorkbookMember.role).where(WorkbookMember.user_id == current_user.id)
+        )
+        levels = [ROLE_LEVELS.get(role, PermissionLevel.VIEWER) for role in result.scalars()]
+        owner_result = await session.execute(
+            select(Workbook.id).where(Workbook.owner_id == current_user.id).limit(1)
+        )
+        level = (
+            PermissionLevel.OWNER
+            if owner_result.scalar_one_or_none()
+            else max(levels, default=PermissionLevel.VIEWER)
+        )
+
+    if level >= PermissionLevel.EDITOR:
+        commands.append(CommandResponse(name="newquiz", description="Create a quiz"))
+    if level >= PermissionLevel.CONTRIBUTOR:
+        commands.extend(
+            [
+                CommandResponse(name="newquestion", description="Add a question with 2+ choices"),
+                CommandResponse(name="submitquiz", description="Submit a quiz for approval"),
+            ]
+        )
+    if level >= PermissionLevel.ADMIN:
+        commands.extend(
+            [
+                CommandResponse(name="members", description="List workbook members"),
+                CommandResponse(name="grantaccess", description="Grant workbook access"),
+                CommandResponse(name="removeaccess", description="Remove workbook access"),
+                CommandResponse(name="approvequiz", description="Approve a quiz for publishing"),
+            ]
+        )
+    if system_admin:
+        commands.extend(
+            [
+                CommandResponse(name="admins", description="List system admins"),
+                CommandResponse(name="grantadmin", description="Grant system admin access"),
+                CommandResponse(name="revokeadmin", description="Revoke system admin access"),
+            ]
+        )
+    return commands
 
 
 @router.get("/admin/users", response_model=list[AdminResponse], tags=["admin"])
@@ -361,28 +434,69 @@ async def list_quizzes(
     workbook = await session.get(Workbook, workbook_id)
     if workbook is None:
         raise HTTPException(status_code=404, detail="Workbook not found")
-    await _require_access(session, current_user, workbook_id, "view_workbook")
-    result = await session.execute(
-        select(Quiz).where(Quiz.workbook_id == workbook_id).order_by(Quiz.id)
-    )
+    can_view_drafts = await _has_access(session, current_user, workbook_id, "view_workbook")
+    query = select(Quiz).where(Quiz.workbook_id == workbook_id)
+    if not can_view_drafts:
+        query = query.where(Quiz.status == QuizStatus.PUBLISHED.value)
+    result = await session.execute(query.order_by(Quiz.id))
     return list(result.scalars().all())
 
 
 @router.get("/quizzes/{quiz_id}", response_model=QuizResponse, tags=["quizzes"])
 async def get_quiz(quiz_id: int, current_user: CurrentUser, session: DbSession) -> Quiz:
     quiz = await _get_quiz(session, quiz_id)
-    await _require_access(session, current_user, quiz.workbook_id, "view_workbook")
+    if quiz.status != QuizStatus.PUBLISHED.value:
+        await _require_access(session, current_user, quiz.workbook_id, "view_workbook")
     return quiz
 
 
+@router.post(
+    "/quizzes/{quiz_id}/submit-approval",
+    response_model=QuizResponse,
+    tags=["quizzes"],
+)
 @router.post("/quizzes/{quiz_id}/publish", response_model=QuizResponse, tags=["quizzes"])
-async def publish_quiz(quiz_id: int, current_user: CurrentUser, session: DbSession) -> Quiz:
+async def submit_quiz_for_approval(
+    quiz_id: int, current_user: CurrentUser, session: DbSession
+) -> Quiz:
     quiz = await _get_quiz(session, quiz_id)
-    await _require_access(session, current_user, quiz.workbook_id, "edit_quiz")
+    await _require_access(session, current_user, quiz.workbook_id, "add_question")
+    if quiz.status != QuizStatus.DRAFT.value:
+        raise HTTPException(status_code=400, detail="Only draft quizzes can request approval")
     result = await session.execute(select(Question).where(Question.quiz_id == quiz_id))
     if not result.scalars().first():
         raise HTTPException(status_code=400, detail="A quiz needs at least one question")
+    quiz.status = QuizStatus.PENDING_APPROVAL.value
+    session.add(
+        AuditLog(
+            user_id=current_user.id,
+            action="quiz_submitted_for_approval",
+            entity_type="quiz",
+            entity_id=quiz.id,
+            new_value={"status": quiz.status},
+        )
+    )
+    await session.commit()
+    await session.refresh(quiz)
+    return quiz
+
+
+@router.post("/quizzes/{quiz_id}/approve", response_model=QuizResponse, tags=["quizzes"])
+async def approve_quiz(quiz_id: int, current_user: CurrentUser, session: DbSession) -> Quiz:
+    quiz = await _get_quiz(session, quiz_id)
+    await _require_access(session, current_user, quiz.workbook_id, "manage_permissions")
+    if quiz.status != QuizStatus.PENDING_APPROVAL.value:
+        raise HTTPException(status_code=400, detail="Only pending quizzes can be approved")
     quiz.status = QuizStatus.PUBLISHED.value
+    session.add(
+        AuditLog(
+            user_id=current_user.id,
+            action="quiz_approved",
+            entity_type="quiz",
+            entity_id=quiz.id,
+            new_value={"status": quiz.status},
+        )
+    )
     await session.commit()
     await session.refresh(quiz)
     return quiz
@@ -422,7 +536,8 @@ async def list_questions(
     quiz_id: int, current_user: CurrentUser, session: DbSession
 ) -> list[Question]:
     quiz = await _get_quiz(session, quiz_id)
-    await _require_access(session, current_user, quiz.workbook_id, "view_workbook")
+    if quiz.status != QuizStatus.PUBLISHED.value:
+        await _require_access(session, current_user, quiz.workbook_id, "view_workbook")
     result = await session.execute(
         select(Question).where(Question.quiz_id == quiz_id).order_by(Question.position)
     )
@@ -439,7 +554,6 @@ async def start_attempt(
     quiz_id: int, payload: AttemptCreate, current_user: CurrentUser, session: DbSession
 ) -> QuizAttempt:
     quiz = await _get_quiz(session, quiz_id)
-    await _require_access(session, current_user, quiz.workbook_id, "take_quiz")
     if payload.telegram_user_id != current_user.telegram_id:
         raise HTTPException(status_code=403, detail="You can only start your own attempt")
     if quiz.status != QuizStatus.PUBLISHED.value:
@@ -475,8 +589,7 @@ async def save_answer(
         raise HTTPException(status_code=403, detail="You can only update your own attempt")
     if attempt.status != AttemptStatus.IN_PROGRESS.value:
         raise HTTPException(status_code=400, detail="Attempt is already completed")
-    quiz = await _get_quiz(session, attempt.quiz_id)
-    await _require_access(session, current_user, quiz.workbook_id, "take_quiz")
+    await _get_quiz(session, attempt.quiz_id)
     question = await session.get(Question, question_id)
     if question is None or question.quiz_id != attempt.quiz_id:
         raise HTTPException(status_code=404, detail="Question not found for this attempt")
@@ -518,8 +631,7 @@ async def submit_attempt(
         raise HTTPException(status_code=403, detail="You can only submit your own attempt")
     if attempt.status == AttemptStatus.COMPLETED.value:
         return attempt
-    quiz = await _get_quiz(session, attempt.quiz_id)
-    await _require_access(session, current_user, quiz.workbook_id, "take_quiz")
+    await _get_quiz(session, attempt.quiz_id)
     questions_result = await session.execute(
         select(Question).where(Question.quiz_id == attempt.quiz_id)
     )
