@@ -1,0 +1,86 @@
+"""Request and response schemas for the basic Telegram quiz workflow."""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class UserCreate(BaseModel):
+    telegram_id: int
+    username: str | None = None
+    first_name: str = Field(min_length=1, max_length=255)
+
+
+class UserResponse(UserCreate):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+
+
+class WorkbookCreate(BaseModel):
+    owner_telegram_id: int
+    title: str = Field(min_length=1, max_length=255)
+    description: str | None = None
+
+
+class WorkbookResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    owner_id: int
+    title: str
+    description: str | None
+
+
+class QuizCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=255)
+    description: str | None = None
+
+
+class QuizResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    workbook_id: int
+    title: str
+    description: str | None
+    status: str
+
+
+class QuestionCreate(BaseModel):
+    prompt: str = Field(min_length=1)
+    choices: list[str] = Field(min_length=2)
+    correct_option: int = Field(ge=0)
+
+
+class QuestionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    quiz_id: int
+    position: int
+    prompt: str
+    choices: list[str]
+
+
+class AttemptCreate(BaseModel):
+    telegram_user_id: int
+
+
+class AnswerCreate(BaseModel):
+    selected_option: int = Field(ge=0)
+
+
+class AttemptResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    quiz_id: int
+    user_id: int
+    status: str
+    score: int | None
+    total_questions: int | None
+    started_at: datetime
+    completed_at: datetime | None
