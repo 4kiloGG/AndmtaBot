@@ -8,8 +8,28 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from os import environ
+from pathlib import Path
 
 ENV_PREFIX = "ANDMTABOT_"
+
+
+def _load_dotenv() -> None:
+    """Load local .env values without replacing explicitly exported variables."""
+    env_file = Path(".env")
+    if not env_file.exists():
+        return
+
+    for line in env_file.read_text().splitlines():
+        value = line.strip()
+        if not value or value.startswith("#") or "=" not in value:
+            continue
+        name, raw_value = value.split("=", 1)
+        name = name.removeprefix("export ").strip()
+        if name and name not in environ:
+            environ[name] = raw_value.strip().strip('"').strip("'")
+
+
+_load_dotenv()
 
 
 def _env(name: str, default: str) -> str:

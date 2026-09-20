@@ -174,6 +174,12 @@ Run the Telegram bot after setting `ANDMTABOT_TELEGRAM_BOT_TOKEN` and starting t
 andmtabot-bot
 ```
 
+The same bot can be started without installing the console command:
+
+```bash
+python -m app.bot
+```
+
 Apply the PostgreSQL schema to Supabase by setting `ANDMTABOT_DATABASE_URL` to the
 Supabase connection string from the dashboard's **Connect** page, then run:
 

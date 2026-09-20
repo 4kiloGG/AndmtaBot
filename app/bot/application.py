@@ -7,6 +7,7 @@ from typing import Any
 from telegram.ext import Application, ApplicationBuilder, CallbackQueryHandler, CommandHandler
 
 from app.bot.client import BackendClient
+from app.bot.errors import handle_error
 from app.bot.handlers.quiz import answer_callback, take_quiz
 from app.bot.handlers.start import help_command, start
 from app.bot.handlers.workbooks import (
@@ -51,6 +52,7 @@ def build_application(
     application.add_handler(CommandHandler("publish", publish_quiz))
     application.add_handler(CommandHandler("quiz", take_quiz))
     application.add_handler(CallbackQueryHandler(answer_callback, pattern=r"^answer:"))
+    application.add_error_handler(handle_error)
     return application
 
 
