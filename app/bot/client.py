@@ -81,7 +81,7 @@ class BackendClient:
         )
 
     async def create_quiz(
-        self, workbook_id: int, title: str, telegram_id: int, time_limit_seconds: int | None = None
+        self, workbook_id: int, title: str, telegram_id: int, time_limit_seconds: int = 45
     ) -> dict[str, Any]:
         return cast(
             dict[str, Any],
@@ -99,12 +99,31 @@ class BackendClient:
             await self._request("GET", f"/quizzes/{quiz_id}", telegram_id=telegram_id),
         )
 
+    async def update_quiz_time(
+        self, quiz_id: int, time_limit_seconds: int | None, telegram_id: int
+    ) -> dict[str, Any]:
+        return cast(
+            dict[str, Any],
+            await self._request(
+                "PATCH",
+                f"/quizzes/{quiz_id}/time-limit",
+                telegram_id=telegram_id,
+                json={"time_limit_seconds": time_limit_seconds},
+            ),
+        )
+
     async def list_quizzes(self, workbook_id: int, telegram_id: int) -> list[dict[str, Any]]:
         return cast(
             list[dict[str, Any]],
             await self._request(
                 "GET", f"/workbooks/{workbook_id}/quizzes", telegram_id=telegram_id
             ),
+        )
+
+    async def list_available_quizzes(self, telegram_id: int) -> list[dict[str, Any]]:
+        return cast(
+            list[dict[str, Any]],
+            await self._request("GET", "/quizzes", telegram_id=telegram_id),
         )
 
     async def add_question(

@@ -17,6 +17,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
+from sqlalchemy.dialects.postgresql import INET
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin
@@ -129,7 +130,7 @@ class Quiz(TimestampMixin, Base):
     description: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(32), default=QuizStatus.DRAFT.value)
     quiz_type: Mapped[str] = mapped_column(String(32), default=QuizType.STANDARD.value)
-    time_limit_seconds: Mapped[int | None] = mapped_column(Integer)
+    time_limit_seconds: Mapped[int | None] = mapped_column(Integer, default=45)
     shuffle_questions: Mapped[bool] = mapped_column(Boolean, default=False)
     shuffle_options: Mapped[bool] = mapped_column(Boolean, default=False)
     show_correct_after: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -233,7 +234,7 @@ class AuditLog(Base):
     entity_id: Mapped[int | None] = mapped_column(Integer)
     old_value: Mapped[object | None] = mapped_column(JSON)
     new_value: Mapped[object | None] = mapped_column(JSON)
-    ip_address: Mapped[str | None] = mapped_column(String(45))
+    ip_address: Mapped[str | None] = mapped_column(INET)
     user_agent: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True

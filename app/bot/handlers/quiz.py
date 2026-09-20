@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import asyncio
-from typing import TypedDict, cast
+from typing import Any, TypedDict, cast
 
 from telegram import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.error import TelegramError
 from telegram.ext import ContextTypes
 
 from app.bot.client import BackendError
@@ -14,6 +15,7 @@ from app.bot.handlers.common import get_backend, report_backend_error, user_deta
 
 class QuizQuestion(TypedDict):
     id: int
+    quiz_id: int
     prompt: str
     choices: list[str]
 
@@ -23,6 +25,7 @@ class QuizSession(TypedDict):
     questions: list[QuizQuestion]
     index: int
     deadline: float | None
+    countdown_task: asyncio.Task[None] | None
 
 
 def _get_session(context: ContextTypes.DEFAULT_TYPE) -> QuizSession | None:
@@ -48,6 +51,23 @@ def _question_markup(attempt_id: int, question: QuizQuestion) -> InlineKeyboardM
     return InlineKeyboardMarkup(keyboard)
 
 
+def _feedback_markup(
+    question: QuizQuestion, selected_option: int, correct_option: int
+) -> InlineKeyboardMarkup:
+    keyboard = []
+    for index, choice in enumerate(question["choices"]):
+        marker = "🟢" if index == correct_option else "🔴" if index == selected_option else "⚪"
+        keyboard.append(
+            [InlineKeyboardButton(f"{marker} {choice}", callback_data="feedback:noop")]
+        )
+    return InlineKeyboardMarkup(keyboard)
+
+
+async def feedback_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if update.callback_query is not None:
+        await update.callback_query.answer()
+
+
 async def take_quiz(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     message = update.effective_message
     if message is None:
@@ -66,6 +86,7 @@ async def take_quiz(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             list[QuizQuestion],
             await backend.list_questions(quiz_id, user_details(update)["telegram_id"]),
         )
+        questions = [question for question in questions if question["quiz_id"] == quiz_id]
     except ValueError:
         await message.reply_text("The quiz id must be a number.")
         return
@@ -84,6 +105,7 @@ async def take_quiz(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         "questions": questions,
         "index": 0,
         "deadline": None,
+        "countdown_task": None,
     }
     if quiz.get("time_limit_seconds"):
         context.user_data["quiz_session"]["deadline"] = (
@@ -115,6 +137,7 @@ async def answer_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         question = session["questions"][session["index"]]
         if int(question_id) != question["id"]:
             raise ValueError
+        _cancel_countdown(session)
         result = await get_backend(context).save_answer(
             int(attempt_id),
             int(question_id),
@@ -123,12 +146,20 @@ async def answer_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         )
     except (BackendError, ValueError, IndexError, KeyError) as error:
         if isinstance(error, BackendError):
-            await report_backend_error(update, error)
+            if "time limit" in str(error).lower():
+                await query.edit_message_text("Time expired. Start the quiz again to retry.")
+            else:
+                await report_backend_error(update, error)
         else:
             await query.edit_message_text("That answer is no longer active. Start the quiz again.")
         return
 
-    await query.edit_message_text("Correct!" if result["is_correct"] else "Incorrect.")
+    await query.edit_message_text(
+        "Correct!" if result["is_correct"] else "Incorrect.",
+        reply_markup=_feedback_markup(
+            question, int(selected_option), int(result["correct_option"])
+        ),
+    )
     await asyncio.sleep(1)
     session["index"] += 1
     if session["index"] >= len(session["questions"]):
@@ -167,10 +198,11 @@ async def _send_current_question(update: Update, context: ContextTypes.DEFAULT_T
     question = session["questions"][session["index"]]
     message = update.effective_message
     if message is not None:
-        await message.reply_text(
-            f"Question {session['index'] + 1}: {question['prompt']}",
+        sent_message = await message.reply_text(
+            _question_text(session, question),
             reply_markup=_question_markup(session["attempt_id"], question),
         )
+        _start_countdown(session, sent_message, question)
 
 
 async def _edit_current_question(query: CallbackQuery, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -179,6 +211,56 @@ async def _edit_current_question(query: CallbackQuery, context: ContextTypes.DEF
         return
     question = session["questions"][session["index"]]
     await query.edit_message_text(
-        f"Question {session['index'] + 1}: {question['prompt']}",
+        _question_text(session, question),
         reply_markup=_question_markup(session["attempt_id"], question),
     )
+    if query.message is not None:
+        _start_countdown(session, query.message, question)
+
+
+def _question_text(session: QuizSession, question: QuizQuestion) -> str:
+    text = f"Question {session['index'] + 1}: {question['prompt']}"
+    deadline = session.get("deadline")
+    if deadline is not None:
+        remaining = max(0, int(deadline - asyncio.get_running_loop().time()))
+        text += f"\n\nTime remaining: {remaining // 60:02d}:{remaining % 60:02d}"
+    return text
+
+
+def _cancel_countdown(session: QuizSession) -> None:
+    task = session.get("countdown_task")
+    if task is not None and not task.done():
+        task.cancel()
+    session["countdown_task"] = None
+
+
+def _start_countdown(
+    session: QuizSession, message: Any, question: QuizQuestion
+) -> None:
+    _cancel_countdown(session)
+    if session.get("deadline") is None or not hasattr(message, "edit_text"):
+        return
+    session["countdown_task"] = asyncio.create_task(
+        _countdown_message(session, message, question)
+    )
+
+
+async def _countdown_message(
+    session: QuizSession, message: Any, question: QuizQuestion
+) -> None:
+    deadline = session["deadline"]
+    if deadline is None:
+        return
+    try:
+        while True:
+            remaining = deadline - asyncio.get_running_loop().time()
+            if remaining <= 0:
+                await message.edit_text("Time expired. Start the quiz again to retry.")
+                return
+            await message.edit_text(
+                _question_text(session, question),
+                reply_markup=_question_markup(session["attempt_id"], question),
+            )
+            await asyncio.sleep(1)
+    except (asyncio.CancelledError, TelegramError):
+        return

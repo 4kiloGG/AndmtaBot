@@ -18,5 +18,6 @@ def test_user_features_are_exposed_by_the_api() -> None:
     paths = app.openapi()["paths"]
 
     assert "/api/v1/users/{telegram_id}/commands" in paths
+    assert "/api/v1/quizzes" in paths
     assert "/api/v1/quizzes/{quiz_id}/submit-approval" in paths
     assert "/api/v1/quizzes/{quiz_id}/approve" in paths

@@ -43,6 +43,10 @@ class WorkbookResponse(BaseModel):
 class QuizCreate(BaseModel):
     title: str = Field(min_length=1, max_length=255)
     description: str | None = None
+    time_limit_seconds: int = Field(default=45, gt=0)
+
+
+class QuizTimeUpdate(BaseModel):
     time_limit_seconds: int | None = Field(default=None, gt=0)
 
 

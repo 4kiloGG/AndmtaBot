@@ -63,7 +63,7 @@ async def new_quiz(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await message.reply_text("The workbook id must be a number.")
         return
 
-    time_limit_seconds = None
+    time_limit_seconds = 45
     title_start = 1
     if len(args) >= 3:
         try:
@@ -72,7 +72,7 @@ async def new_quiz(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 raise ValueError
             title_start = 2
         except ValueError:
-            time_limit_seconds = None
+            time_limit_seconds = 45
 
     try:
         quiz = await get_backend(context).create_quiz(
@@ -86,7 +86,9 @@ async def new_quiz(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
 
     time_text = (
-        f"; time limit: {time_limit_seconds // 60} minutes" if time_limit_seconds else ""
+        f"; time limit: {time_limit_seconds} seconds"
+        if time_limit_seconds < 60
+        else f"; time limit: {time_limit_seconds // 60} minutes"
     )
     await message.reply_text(f"Quiz created: {quiz['title']} (id: {quiz['id']}){time_text}")
 
@@ -133,20 +135,50 @@ async def approve_quiz(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     await message.reply_text(f"Quiz published: {quiz['title']}")
 
 
+async def set_quiz_time(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    message = update.effective_message
+    if message is None:
+        return
+    args = context.args or []
+    if len(args) != 2:
+        await message.reply_text("Usage: /quiztime <quiz_id> <minutes>")
+        return
+    try:
+        quiz_id = int(args[0])
+        minutes = int(args[1])
+        if minutes <= 0:
+            raise ValueError
+        quiz = await get_backend(context).update_quiz_time(
+            quiz_id, minutes * 60, user_details(update)["telegram_id"]
+        )
+    except ValueError:
+        await message.reply_text("Quiz id and minutes must be positive numbers.")
+        return
+    except BackendError as error:
+        await report_backend_error(update, error)
+        return
+    await message.reply_text(f"Time limit set to {minutes} minutes for {quiz['title']}.")
+
+
 async def list_quizzes(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     message = update.effective_message
     if message is None:
         return
     args = context.args or []
-    if len(args) != 1:
-        await message.reply_text("Usage: /quizzes <workbook_id>")
+    if len(args) > 1:
+        await message.reply_text("Usage: /quizzes [workbook_id]")
         return
 
     try:
-        workbook_id = int(args[0])
-        quizzes = await get_backend(context).list_quizzes(
-            workbook_id, user_details(update)["telegram_id"]
-        )
+        if args:
+            workbook_id = int(args[0])
+            quizzes = await get_backend(context).list_quizzes(
+                workbook_id, user_details(update)["telegram_id"]
+            )
+        else:
+            quizzes = await get_backend(context).list_available_quizzes(
+                user_details(update)["telegram_id"]
+            )
     except ValueError:
         await message.reply_text("The workbook id must be a number.")
         return
@@ -157,8 +189,11 @@ async def list_quizzes(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     if not quizzes:
         await message.reply_text("This workbook has no quizzes yet.")
         return
-    lines = [f"{item['id']}: {item['title']} ({item['status']})" for item in quizzes]
-    await message.reply_text("Quizzes:\n" + "\n".join(lines))
+    lines = [
+        f"Quiz {item['id']}: {item['title']} (workbook {item['workbook_id']})"
+        for item in quizzes
+    ]
+    await message.reply_text("Available quizzes:\n" + "\n".join(lines))
 
 
 async def new_question(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

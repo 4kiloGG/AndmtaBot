@@ -43,6 +43,7 @@ from app.schemas.bot import (
     QuestionResponse,
     QuizCreate,
     QuizResponse,
+    QuizTimeUpdate,
     UserCreate,
     UserResponse,
     WorkbookCreate,
@@ -160,7 +161,7 @@ async def get_user_commands(
         CommandResponse(name="help", description="Show your available commands"),
         CommandResponse(name="newworkbook", description="Create a workbook"),
         CommandResponse(name="workbooks", description="List your workbooks"),
-        CommandResponse(name="quizzes", description="List published quizzes in a workbook"),
+        CommandResponse(name="quizzes", description="List all available quizzes"),
         CommandResponse(name="quiz", description="Take a published quiz"),
     ]
     system_admin = _is_system_admin(current_user)
@@ -181,8 +182,13 @@ async def get_user_commands(
         )
 
     if level >= PermissionLevel.EDITOR:
-        commands.append(
-            CommandResponse(name="newquiz", description="Create a quiz with optional time limit")
+        commands.extend(
+            [
+                CommandResponse(
+                    name="newquiz", description="Create a quiz with optional time limit"
+                ),
+                CommandResponse(name="quiztime", description="Set a quiz time limit"),
+            ]
         )
     if level >= PermissionLevel.CONTRIBUTOR:
         commands.extend(
@@ -437,9 +443,24 @@ async def create_quiz(
         workbook_id=workbook.id,
         title=payload.title,
         description=payload.description,
-        time_limit_seconds=payload.time_limit_seconds,
+        time_limit_seconds=payload.time_limit_seconds or 45,
     )
     session.add(quiz)
+    await session.commit()
+    await session.refresh(quiz)
+    return quiz
+
+
+@router.patch("/quizzes/{quiz_id}/time-limit", response_model=QuizResponse, tags=["quizzes"])
+async def update_quiz_time(
+    quiz_id: int,
+    payload: QuizTimeUpdate,
+    current_user: CurrentUser,
+    session: DbSession,
+) -> Quiz:
+    quiz = await _get_quiz(session, quiz_id)
+    await _require_access(session, current_user, quiz.workbook_id, "edit_quiz")
+    quiz.time_limit_seconds = payload.time_limit_seconds
     await session.commit()
     await session.refresh(quiz)
     return quiz
@@ -457,6 +478,15 @@ async def list_quizzes(
     if not can_view_drafts:
         query = query.where(Quiz.status == QuizStatus.PUBLISHED.value)
     result = await session.execute(query.order_by(Quiz.id))
+    return list(result.scalars().all())
+
+
+@router.get("/quizzes", response_model=list[QuizResponse], tags=["quizzes"])
+async def list_available_quizzes(current_user: CurrentUser, session: DbSession) -> list[Quiz]:
+    del current_user
+    result = await session.execute(
+        select(Quiz).where(Quiz.status == QuizStatus.PUBLISHED.value).order_by(Quiz.id)
+    )
     return list(result.scalars().all())
 
 
@@ -677,7 +707,12 @@ async def save_answer(
         answer.answer_given = payload.selected_option
         answer.points_earned = question.points if is_correct else 0
     await session.commit()
-    return {"status": "saved", "question_id": question_id, "is_correct": is_correct}
+    return {
+        "status": "saved",
+        "question_id": question_id,
+        "is_correct": is_correct,
+        "correct_option": question.correct_option,
+    }
 
 
 @router.post("/attempts/{attempt_id}/submit", response_model=AttemptResponse, tags=["attempts"])
