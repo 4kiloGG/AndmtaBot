@@ -226,8 +226,21 @@ async def start_attempt(quiz_id: int, payload: AttemptCreate, session: DbSession
     if quiz.status != QuizStatus.PUBLISHED.value:
         raise HTTPException(status_code=400, detail="Quiz is not published")
     user = await _get_user_by_telegram_id(session, payload.telegram_user_id)
+    attempts_result = await session.execute(
+        select(QuizAttempt.attempt_number)
+        .where(QuizAttempt.quiz_id == quiz.id, QuizAttempt.user_id == user.id)
+        .order_by(QuizAttempt.attempt_number.desc())
+    )
+    last_attempt_number = attempts_result.scalars().first()
+    attempt_number = (last_attempt_number or 0) + 1
+    if attempt_number > quiz.max_attempts:
+        raise HTTPException(status_code=400, detail="Maximum quiz attempts reached")
 
-    attempt = QuizAttempt(quiz_id=quiz.id, user_id=user.id)
+    attempt = QuizAttempt(
+        quiz_id=quiz.id,
+        user_id=user.id,
+        attempt_number=attempt_number,
+    )
     session.add(attempt)
     await session.commit()
     await session.refresh(attempt)
@@ -264,11 +277,15 @@ async def save_answer(
             question_id=question_id,
             selected_option=payload.selected_option,
             is_correct=is_correct,
+            answer_given=payload.selected_option,
+            points_earned=question.points if is_correct else 0,
         )
         session.add(answer)
     else:
         answer.selected_option = payload.selected_option
         answer.is_correct = is_correct
+        answer.answer_given = payload.selected_option
+        answer.points_earned = question.points if is_correct else 0
 
     await session.commit()
     return {"status": "saved", "question_id": question_id, "is_correct": is_correct}
@@ -288,10 +305,15 @@ async def submit_attempt(attempt_id: int, session: DbSession) -> QuizAttempt:
     questions = list(questions_result.scalars().all())
     answers_result = await session.execute(select(Answer).where(Answer.attempt_id == attempt.id))
     answers = list(answers_result.scalars().all())
+    max_points = sum(float(question.points or 0) for question in questions)
+    total_points = sum(float(answer.points_earned or 0) for answer in answers)
 
     attempt.status = AttemptStatus.COMPLETED.value
     attempt.score = sum(answer.is_correct for answer in answers)
     attempt.total_questions = len(questions)
+    attempt.total_points = total_points
+    attempt.max_points = max_points
+    attempt.score_percent = round((total_points / max_points) * 100, 2) if max_points else 0
     attempt.completed_at = datetime.now(UTC)
     await session.commit()
     await session.refresh(attempt)
