@@ -64,7 +64,9 @@ async def new_quiz(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
 
     try:
-        quiz = await get_backend(context).create_quiz(workbook_id, " ".join(args[1:]))
+        quiz = await get_backend(context).create_quiz(
+            workbook_id, " ".join(args[1:]), user_details(update)["telegram_id"]
+        )
     except BackendError as error:
         await report_backend_error(update, error)
         return
@@ -83,7 +85,9 @@ async def publish_quiz(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
     try:
         quiz_id = int(args[0])
-        quiz = await get_backend(context).publish_quiz(quiz_id)
+        quiz = await get_backend(context).publish_quiz(
+            quiz_id, user_details(update)["telegram_id"]
+        )
     except ValueError:
         await message.reply_text("The quiz id must be a number.")
         return
@@ -105,7 +109,9 @@ async def list_quizzes(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
     try:
         workbook_id = int(args[0])
-        quizzes = await get_backend(context).list_quizzes(workbook_id)
+        quizzes = await get_backend(context).list_quizzes(
+            workbook_id, user_details(update)["telegram_id"]
+        )
     except ValueError:
         await message.reply_text("The workbook id must be a number.")
         return
@@ -147,7 +153,13 @@ async def new_question(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         return
 
     try:
-        await get_backend(context).add_question(quiz_id, prompt, choices, correct_option)
+        await get_backend(context).add_question(
+            quiz_id,
+            prompt,
+            choices,
+            correct_option,
+            user_details(update)["telegram_id"],
+        )
     except BackendError as error:
         await report_backend_error(update, error)
         return

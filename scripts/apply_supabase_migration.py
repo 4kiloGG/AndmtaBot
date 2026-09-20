@@ -9,9 +9,7 @@ from urllib.parse import urlparse
 
 import asyncpg  # type: ignore[import-untyped]
 
-MIGRATION = (
-    Path(__file__).parents[1] / "supabase" / "migrations" / "20260920000000_initial_schema.sql"
-)
+MIGRATIONS_DIR = Path(__file__).parents[1] / "supabase" / "migrations"
 
 
 def _database_url() -> str:
@@ -39,8 +37,13 @@ async def apply_migration() -> None:
     asyncpg_url = database_url.replace("postgresql+asyncpg://", "postgresql://", 1)
     connection = await asyncpg.connect(asyncpg_url, ssl="require", statement_cache_size=0)
     try:
+        migrations = sorted(MIGRATIONS_DIR.glob("*.sql"))
+        if not migrations:
+            raise RuntimeError("No Supabase migrations were found")
         async with connection.transaction():
-            await connection.execute(MIGRATION.read_text())
+            for migration in migrations:
+                print(f"Applying migration: {migration.name}")
+                await connection.execute(migration.read_text())
     finally:
         await connection.close()
     print("Supabase schema migration applied.")

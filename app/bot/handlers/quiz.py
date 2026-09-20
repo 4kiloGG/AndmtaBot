@@ -59,7 +59,10 @@ async def take_quiz(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         quiz_id = int(args[0])
         backend = get_backend(context)
         attempt = await backend.start_attempt(quiz_id, user_details(update)["telegram_id"])
-        questions = cast(list[QuizQuestion], await backend.list_questions(quiz_id))
+        questions = cast(
+            list[QuizQuestion],
+            await backend.list_questions(quiz_id, user_details(update)["telegram_id"]),
+        )
     except ValueError:
         await message.reply_text("The quiz id must be a number.")
         return
@@ -102,7 +105,10 @@ async def answer_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         if int(question_id) != question["id"]:
             raise ValueError
         await get_backend(context).save_answer(
-            int(attempt_id), int(question_id), int(selected_option)
+            int(attempt_id),
+            int(question_id),
+            int(selected_option),
+            user_details(update)["telegram_id"],
         )
     except (BackendError, ValueError, IndexError, KeyError) as error:
         if isinstance(error, BackendError):
@@ -114,7 +120,9 @@ async def answer_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     session["index"] += 1
     if session["index"] >= len(session["questions"]):
         try:
-            result = await get_backend(context).submit_attempt(session["attempt_id"])
+            result = await get_backend(context).submit_attempt(
+                session["attempt_id"], user_details(update)["telegram_id"]
+            )
         except BackendError as error:
             await report_backend_error(update, error)
             return

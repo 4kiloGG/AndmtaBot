@@ -26,6 +26,7 @@ class WorkbookRole(StrEnum):
     OWNER = "owner"
     ADMIN = "admin"
     EDITOR = "editor"
+    CONTRIBUTOR = "contributor"
     VIEWER = "viewer"
     PARTICIPANT = "participant"
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -71,6 +72,25 @@ class AttemptCreate(BaseModel):
 
 class AnswerCreate(BaseModel):
     selected_option: int = Field(ge=0)
+
+
+class AdminResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    telegram_id: int
+    username: str | None
+    first_name: str
+    is_admin: bool
+
+
+class MemberGrant(BaseModel):
+    telegram_id: int
+    role: Literal["admin", "editor", "contributor", "viewer", "participant"]
+
+
+class MemberResponse(BaseModel):
+    telegram_id: int
+    role: str
 
 
 class AttemptResponse(BaseModel):

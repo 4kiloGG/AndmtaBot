@@ -44,6 +44,13 @@ def _bool_env(name: str, default: bool) -> bool:
     return raw_value.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _int_env(name: str, default: int | None = None) -> int | None:
+    raw_value = environ.get(f"{ENV_PREFIX}{name}")
+    if raw_value is None or not raw_value.strip():
+        return default
+    return int(raw_value)
+
+
 @dataclass(frozen=True)
 class Settings:
     app_name: str = "AndmtaBot"
@@ -53,6 +60,7 @@ class Settings:
     api_base_url: str = "http://127.0.0.1:8000/api/v1"
     database_url: str = "postgresql+asyncpg://andmtabot:andmtabot@localhost:5432/andmtabot"
     auto_create_db: bool = True
+    master_admin_telegram_id: int | None = None
     redis_url: str = "redis://localhost:6379/0"
     telegram_bot_token: str = ""
 
@@ -66,6 +74,7 @@ class Settings:
             api_base_url=_env("API_BASE_URL", cls.api_base_url),
             database_url=_env("DATABASE_URL", cls.database_url),
             auto_create_db=_bool_env("AUTO_CREATE_DB", cls.auto_create_db),
+            master_admin_telegram_id=_int_env("MASTER_ADMIN_TELEGRAM_ID"),
             redis_url=_env("REDIS_URL", cls.redis_url),
             telegram_bot_token=_env("TELEGRAM_BOT_TOKEN", cls.telegram_bot_token),
         )

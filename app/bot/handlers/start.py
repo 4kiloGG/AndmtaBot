@@ -35,4 +35,10 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             "/newquestion <quiz_id> | prompt | choice1 | choice2 | correct_index\n"
             "/publish <quiz_id> - publish a quiz\n"
             "/quiz <quiz_id> - take a published quiz"
+            "\n/admins - list delegated system admins (master admin)"
+            "\n/grantadmin <telegram_id> - delegate system admin access"
+            "\n/revokeadmin <telegram_id> - remove system admin access"
+            "\n/members <workbook_id> - list workbook members"
+            "\n/grantaccess <workbook_id> <telegram_id> <role> - grant workbook access"
+            "\n/removeaccess <workbook_id> <telegram_id> - remove workbook access"
         )

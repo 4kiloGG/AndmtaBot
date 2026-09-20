@@ -8,6 +8,14 @@ from telegram.ext import Application, ApplicationBuilder, CallbackQueryHandler, 
 
 from app.bot.client import BackendClient
 from app.bot.errors import handle_error
+from app.bot.handlers.admin import (
+    grant_access,
+    grant_admin,
+    list_admins,
+    list_members,
+    revoke_access,
+    revoke_admin,
+)
 from app.bot.handlers.quiz import answer_callback, take_quiz
 from app.bot.handlers.start import help_command, start
 from app.bot.handlers.workbooks import (
@@ -51,6 +59,12 @@ def build_application(
     application.add_handler(CommandHandler("newquestion", new_question))
     application.add_handler(CommandHandler("publish", publish_quiz))
     application.add_handler(CommandHandler("quiz", take_quiz))
+    application.add_handler(CommandHandler("admins", list_admins))
+    application.add_handler(CommandHandler("grantadmin", grant_admin))
+    application.add_handler(CommandHandler("revokeadmin", revoke_admin))
+    application.add_handler(CommandHandler("members", list_members))
+    application.add_handler(CommandHandler("grantaccess", grant_access))
+    application.add_handler(CommandHandler("removeaccess", revoke_access))
     application.add_handler(CallbackQueryHandler(answer_callback, pattern=r"^answer:"))
     application.add_error_handler(handle_error)
     return application
