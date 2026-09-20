@@ -2,22 +2,45 @@
 
 from __future__ import annotations
 
+from app.models.entities import (
+    Answer,
+    AuditLog,
+    BibleVerse,
+    Question,
+    Quiz,
+    QuizAttempt,
+    RankingConfig,
+    User,
+    Workbook,
+    WorkbookMember,
+)
+
 
 def import_models() -> None:
     """Import models so SQLAlchemy registers every table with Base.metadata."""
-    from app.models.entities import Answer, Question, Quiz, QuizAttempt, User, Workbook, WorkbookMember
-
     # Keep imports explicit and discoverable for the initial schema.
-    _ = (Answer, Question, Quiz, QuizAttempt, User, Workbook, WorkbookMember)
+    _ = (
+        Answer,
+        AuditLog,
+        BibleVerse,
+        Question,
+        Quiz,
+        QuizAttempt,
+        RankingConfig,
+        User,
+        Workbook,
+        WorkbookMember,
+    )
 
-
-from app.models.entities import Answer, Question, Quiz, QuizAttempt, User, Workbook, WorkbookMember
 
 __all__ = [
     "Answer",
+    "AuditLog",
+    "BibleVerse",
     "Question",
     "Quiz",
     "QuizAttempt",
+    "RankingConfig",
     "User",
     "Workbook",
     "WorkbookMember",

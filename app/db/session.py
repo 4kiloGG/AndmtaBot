@@ -22,7 +22,14 @@ def configure_database(database_url: str) -> None:
     """Configure the database once for the running application."""
     global _engine, _session_factory
 
-    connect_args = {"check_same_thread": False} if database_url.startswith("sqlite") else {}
+    connect_args: dict[str, object]
+    if database_url.startswith("sqlite"):
+        connect_args = {"check_same_thread": False}
+    elif database_url.startswith("postgresql"):
+        # Supabase's transaction pooler does not support prepared statements.
+        connect_args = {"ssl": "require", "statement_cache_size": 0}
+    else:
+        connect_args = {}
     _engine = create_async_engine(database_url, echo=False, connect_args=connect_args)
     _session_factory = async_sessionmaker(_engine, expire_on_commit=False)
 

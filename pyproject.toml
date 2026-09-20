@@ -27,6 +27,9 @@ dev = [
     "mypy>=1.10.0",
 ]
 
+[project.scripts]
+andmtabot-bot = "app.bot.application:run_bot"
+
 [tool.ruff]
 line-length = 100
 target-version = "py311"
