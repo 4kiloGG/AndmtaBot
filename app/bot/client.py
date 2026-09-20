@@ -80,15 +80,23 @@ class BackendClient:
             ),
         )
 
-    async def create_quiz(self, workbook_id: int, title: str, telegram_id: int) -> dict[str, Any]:
+    async def create_quiz(
+        self, workbook_id: int, title: str, telegram_id: int, time_limit_seconds: int | None = None
+    ) -> dict[str, Any]:
         return cast(
             dict[str, Any],
             await self._request(
                 "POST",
                 f"/workbooks/{workbook_id}/quizzes",
                 telegram_id=telegram_id,
-                json={"title": title},
+                json={"title": title, "time_limit_seconds": time_limit_seconds},
             ),
+        )
+
+    async def get_quiz(self, quiz_id: int, telegram_id: int) -> dict[str, Any]:
+        return cast(
+            dict[str, Any],
+            await self._request("GET", f"/quizzes/{quiz_id}", telegram_id=telegram_id),
         )
 
     async def list_quizzes(self, workbook_id: int, telegram_id: int) -> list[dict[str, Any]]:
@@ -118,6 +126,19 @@ class BackendClient:
                     "choices": choices,
                     "correct_option": correct_option,
                 },
+            ),
+        )
+
+    async def add_questions_bulk(
+        self, quiz_id: int, questions: list[dict[str, Any]], telegram_id: int
+    ) -> list[dict[str, Any]]:
+        return cast(
+            list[dict[str, Any]],
+            await self._request(
+                "POST",
+                f"/quizzes/{quiz_id}/questions/bulk",
+                telegram_id=telegram_id,
+                json={"questions": questions},
             ),
         )
 

@@ -54,7 +54,7 @@ async def new_quiz(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     args = context.args or []
     if len(args) < 2:
-        await message.reply_text("Usage: /newquiz <workbook_id> <title>")
+        await message.reply_text("Usage: /newquiz <workbook_id> [minutes] <title>")
         return
 
     try:
@@ -63,15 +63,32 @@ async def new_quiz(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await message.reply_text("The workbook id must be a number.")
         return
 
+    time_limit_seconds = None
+    title_start = 1
+    if len(args) >= 3:
+        try:
+            time_limit_seconds = int(args[1]) * 60
+            if time_limit_seconds <= 0:
+                raise ValueError
+            title_start = 2
+        except ValueError:
+            time_limit_seconds = None
+
     try:
         quiz = await get_backend(context).create_quiz(
-            workbook_id, " ".join(args[1:]), user_details(update)["telegram_id"]
+            workbook_id,
+            " ".join(args[title_start:]),
+            user_details(update)["telegram_id"],
+            time_limit_seconds,
         )
     except BackendError as error:
         await report_backend_error(update, error)
         return
 
-    await message.reply_text(f"Quiz created: {quiz['title']} (id: {quiz['id']})")
+    time_text = (
+        f"; time limit: {time_limit_seconds // 60} minutes" if time_limit_seconds else ""
+    )
+    await message.reply_text(f"Quiz created: {quiz['title']} (id: {quiz['id']}){time_text}")
 
 
 async def submit_quiz(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -183,3 +200,45 @@ async def new_question(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         return
 
     await message.reply_text("Question added.")
+
+
+async def new_questions(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    message = update.effective_message
+    if message is None:
+        return
+    lines = (message.text or "").splitlines()
+    if len(lines) < 2:
+        await message.reply_text(
+            "Usage:\n/newquestions <quiz_id>\n"
+            "Question | choice1 | choice2 | ... | correct_index\n"
+            "Question 2 | choice1 | choice2 | ... | correct_index"
+        )
+        return
+    command_parts = lines[0].split()
+    if len(command_parts) != 2:
+        await message.reply_text("The first line must be /newquestions <quiz_id>.")
+        return
+    try:
+        quiz_id = int(command_parts[1])
+        questions: list[dict[str, object]] = []
+        for line_number, line in enumerate(lines[1:], start=2):
+            parts = [part.strip() for part in line.split("|")]
+            if len(parts) < 4:
+                raise ValueError(f"Line {line_number} needs a prompt, two choices, and an index")
+            correct_option = int(parts[-1])
+            choices = parts[1:-1]
+            if len(choices) < 2 or correct_option < 0 or correct_option >= len(choices):
+                raise ValueError(f"Line {line_number} has an invalid choice index")
+            questions.append(
+                {"prompt": parts[0], "choices": choices, "correct_option": correct_option}
+            )
+        created = await get_backend(context).add_questions_bulk(
+            quiz_id, questions, user_details(update)["telegram_id"]
+        )
+    except ValueError as error:
+        await message.reply_text(str(error))
+        return
+    except BackendError as error:
+        await report_backend_error(update, error)
+        return
+    await message.reply_text(f"Added {len(created)} questions.")

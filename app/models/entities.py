@@ -133,7 +133,7 @@ class Quiz(TimestampMixin, Base):
     shuffle_questions: Mapped[bool] = mapped_column(Boolean, default=False)
     shuffle_options: Mapped[bool] = mapped_column(Boolean, default=False)
     show_correct_after: Mapped[bool] = mapped_column(Boolean, default=True)
-    max_attempts: Mapped[int] = mapped_column(Integer, default=1)
+    max_attempts: Mapped[int | None] = mapped_column(Integer, default=None)
     passing_score: Mapped[float] = mapped_column(Numeric(5, 2), default=70.00)
 
     workbook: Mapped[Workbook] = relationship(back_populates="quizzes")
@@ -180,6 +180,7 @@ class QuizAttempt(TimestampMixin, Base):
     max_points: Mapped[float | None] = mapped_column(Numeric(8, 2))
     score_percent: Mapped[float | None] = mapped_column(Numeric(5, 2))
     attempt_number: Mapped[int] = mapped_column(Integer, default=1)
+    counts_for_score: Mapped[bool] = mapped_column(Boolean, default=True)
 
     quiz: Mapped[Quiz] = relationship(back_populates="attempts")
     user: Mapped[User] = relationship(back_populates="attempts")

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
@@ -35,6 +35,7 @@ from app.schemas.bot import (
     AnswerCreate,
     AttemptCreate,
     AttemptResponse,
+    BulkQuestionCreate,
     CommandResponse,
     MemberGrant,
     MemberResponse,
@@ -94,6 +95,15 @@ def _is_system_admin(user: User) -> bool:
 def _require_master_admin(user: User) -> None:
     if user.telegram_id != get_settings().master_admin_telegram_id:
         raise HTTPException(status_code=403, detail="Master admin access is required")
+
+
+def _attempt_has_expired(attempt: QuizAttempt, quiz: Quiz) -> bool:
+    if quiz.time_limit_seconds is None:
+        return False
+    started_at = attempt.started_at
+    if started_at.tzinfo is None:
+        started_at = started_at.replace(tzinfo=UTC)
+    return datetime.now(UTC) >= started_at + timedelta(seconds=quiz.time_limit_seconds)
 
 
 async def _has_access(session: AsyncSession, user: User, workbook_id: int, action: str) -> bool:
@@ -171,11 +181,14 @@ async def get_user_commands(
         )
 
     if level >= PermissionLevel.EDITOR:
-        commands.append(CommandResponse(name="newquiz", description="Create a quiz"))
+        commands.append(
+            CommandResponse(name="newquiz", description="Create a quiz with optional time limit")
+        )
     if level >= PermissionLevel.CONTRIBUTOR:
         commands.extend(
             [
                 CommandResponse(name="newquestion", description="Add a question with 2+ choices"),
+                CommandResponse(name="newquestions", description="Add multiple questions at once"),
                 CommandResponse(name="submitquiz", description="Submit a quiz for approval"),
             ]
         )
@@ -420,7 +433,12 @@ async def create_quiz(
     if workbook is None:
         raise HTTPException(status_code=404, detail="Workbook not found")
     await _require_access(session, current_user, workbook_id, "edit_quiz")
-    quiz = Quiz(workbook_id=workbook.id, title=payload.title, description=payload.description)
+    quiz = Quiz(
+        workbook_id=workbook.id,
+        title=payload.title,
+        description=payload.description,
+        time_limit_seconds=payload.time_limit_seconds,
+    )
     session.add(quiz)
     await session.commit()
     await session.refresh(quiz)
@@ -529,6 +547,42 @@ async def add_question(
     return question
 
 
+@router.post(
+    "/quizzes/{quiz_id}/questions/bulk",
+    response_model=list[QuestionResponse],
+    status_code=status.HTTP_201_CREATED,
+    tags=["questions"],
+)
+async def add_questions_bulk(
+    quiz_id: int,
+    payload: BulkQuestionCreate,
+    current_user: CurrentUser,
+    session: DbSession,
+) -> list[Question]:
+    quiz = await _get_quiz(session, quiz_id)
+    await _require_access(session, current_user, quiz.workbook_id, "add_question")
+    result = await session.execute(select(Question).where(Question.quiz_id == quiz_id))
+    position = len(result.scalars().all()) + 1
+    questions: list[Question] = []
+    for item in payload.questions:
+        if item.correct_option >= len(item.choices):
+            raise HTTPException(status_code=422, detail="correct_option must point to a choice")
+        question = Question(
+            quiz_id=quiz_id,
+            position=position,
+            prompt=item.prompt,
+            choices=item.choices,
+            correct_option=item.correct_option,
+        )
+        questions.append(question)
+        session.add(question)
+        position += 1
+    await session.commit()
+    for question in questions:
+        await session.refresh(question)
+    return questions
+
+
 @router.get(
     "/quizzes/{quiz_id}/questions", response_model=list[QuestionResponse], tags=["questions"]
 )
@@ -565,9 +619,10 @@ async def start_attempt(
     )
     last_attempt_number = attempts_result.scalars().first()
     attempt_number = (last_attempt_number or 0) + 1
-    if attempt_number > quiz.max_attempts:
+    if quiz.max_attempts is not None and attempt_number > quiz.max_attempts:
         raise HTTPException(status_code=400, detail="Maximum quiz attempts reached")
     attempt = QuizAttempt(quiz_id=quiz.id, user_id=current_user.id, attempt_number=attempt_number)
+    attempt.counts_for_score = attempt_number == 1
     session.add(attempt)
     await session.commit()
     await session.refresh(attempt)
@@ -589,7 +644,12 @@ async def save_answer(
         raise HTTPException(status_code=403, detail="You can only update your own attempt")
     if attempt.status != AttemptStatus.IN_PROGRESS.value:
         raise HTTPException(status_code=400, detail="Attempt is already completed")
-    await _get_quiz(session, attempt.quiz_id)
+    quiz = await _get_quiz(session, attempt.quiz_id)
+    if _attempt_has_expired(attempt, quiz):
+        attempt.status = AttemptStatus.TIMED_OUT.value
+        attempt.completed_at = datetime.now(UTC)
+        await session.commit()
+        raise HTTPException(status_code=400, detail="The quiz time limit has expired")
     question = await session.get(Question, question_id)
     if question is None or question.quiz_id != attempt.quiz_id:
         raise HTTPException(status_code=404, detail="Question not found for this attempt")
@@ -631,7 +691,8 @@ async def submit_attempt(
         raise HTTPException(status_code=403, detail="You can only submit your own attempt")
     if attempt.status == AttemptStatus.COMPLETED.value:
         return attempt
-    await _get_quiz(session, attempt.quiz_id)
+    quiz = await _get_quiz(session, attempt.quiz_id)
+    timed_out = _attempt_has_expired(attempt, quiz)
     questions_result = await session.execute(
         select(Question).where(Question.quiz_id == attempt.quiz_id)
     )
@@ -640,7 +701,9 @@ async def submit_attempt(
     answers = list(answers_result.scalars().all())
     max_points = sum(float(question.points or 0) for question in questions)
     total_points = sum(float(answer.points_earned or 0) for answer in answers)
-    attempt.status = AttemptStatus.COMPLETED.value
+    attempt.status = (
+        AttemptStatus.TIMED_OUT.value if timed_out else AttemptStatus.COMPLETED.value
+    )
     attempt.score = sum(answer.is_correct for answer in answers)
     attempt.total_questions = len(questions)
     attempt.total_points = total_points

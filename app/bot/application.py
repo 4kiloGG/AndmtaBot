@@ -23,6 +23,7 @@ from app.bot.handlers.workbooks import (
     list_quizzes,
     list_workbooks,
     new_question,
+    new_questions,
     new_quiz,
     new_workbook,
     submit_quiz,
@@ -58,6 +59,7 @@ def build_application(
     application.add_handler(CommandHandler("newquiz", new_quiz))
     application.add_handler(CommandHandler("quizzes", list_quizzes))
     application.add_handler(CommandHandler("newquestion", new_question))
+    application.add_handler(CommandHandler("newquestions", new_questions))
     application.add_handler(CommandHandler("submitquiz", submit_quiz))
     application.add_handler(CommandHandler("publish", submit_quiz))
     application.add_handler(CommandHandler("approvequiz", approve_quiz))

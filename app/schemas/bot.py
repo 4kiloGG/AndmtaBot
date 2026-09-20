@@ -43,6 +43,7 @@ class WorkbookResponse(BaseModel):
 class QuizCreate(BaseModel):
     title: str = Field(min_length=1, max_length=255)
     description: str | None = None
+    time_limit_seconds: int | None = Field(default=None, gt=0)
 
 
 class QuizResponse(BaseModel):
@@ -53,12 +54,17 @@ class QuizResponse(BaseModel):
     title: str
     description: str | None
     status: str
+    time_limit_seconds: int | None
 
 
 class QuestionCreate(BaseModel):
     prompt: str = Field(min_length=1)
     choices: list[str] = Field(min_length=2)
     correct_option: int = Field(ge=0)
+
+
+class BulkQuestionCreate(BaseModel):
+    questions: list[QuestionCreate] = Field(min_length=1)
 
 
 class QuestionResponse(BaseModel):
@@ -109,3 +115,4 @@ class AttemptResponse(BaseModel):
     total_questions: int | None
     started_at: datetime
     completed_at: datetime | None
+    counts_for_score: bool

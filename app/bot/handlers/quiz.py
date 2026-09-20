@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import TypedDict, cast
 
 from telegram import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Update
@@ -21,6 +22,7 @@ class QuizSession(TypedDict):
     attempt_id: int
     questions: list[QuizQuestion]
     index: int
+    deadline: float | None
 
 
 def _get_session(context: ContextTypes.DEFAULT_TYPE) -> QuizSession | None:
@@ -58,6 +60,7 @@ async def take_quiz(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     try:
         quiz_id = int(args[0])
         backend = get_backend(context)
+        quiz = await backend.get_quiz(quiz_id, user_details(update)["telegram_id"])
         attempt = await backend.start_attempt(quiz_id, user_details(update)["telegram_id"])
         questions = cast(
             list[QuizQuestion],
@@ -80,7 +83,15 @@ async def take_quiz(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         "attempt_id": attempt["id"],
         "questions": questions,
         "index": 0,
+        "deadline": None,
     }
+    if quiz.get("time_limit_seconds"):
+        context.user_data["quiz_session"]["deadline"] = (
+            asyncio.get_running_loop().time() + quiz["time_limit_seconds"]
+        )
+        await message.reply_text(
+            f"You have {quiz['time_limit_seconds'] // 60} minutes to complete this quiz."
+        )
     await _send_current_question(update, context)
 
 
@@ -104,7 +115,7 @@ async def answer_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         question = session["questions"][session["index"]]
         if int(question_id) != question["id"]:
             raise ValueError
-        await get_backend(context).save_answer(
+        result = await get_backend(context).save_answer(
             int(attempt_id),
             int(question_id),
             int(selected_option),
@@ -117,6 +128,8 @@ async def answer_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             await query.edit_message_text("That answer is no longer active. Start the quiz again.")
         return
 
+    await query.edit_message_text("Correct!" if result["is_correct"] else "Incorrect.")
+    await asyncio.sleep(1)
     session["index"] += 1
     if session["index"] >= len(session["questions"]):
         try:
@@ -128,9 +141,20 @@ async def answer_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             return
         if context.user_data is not None:
             context.user_data.pop("quiz_session", None)
-        await query.edit_message_text(
-            f"Quiz complete. Score: {result['score']}/{result['total_questions']}"
-        )
+        if result["status"] == "timed_out":
+            completion_text = (
+                f"Time expired. Score: {result['score']}/{result['total_questions']}"
+            )
+        else:
+            completion_text = (
+                f"Quiz complete. Score: {result['score']}/{result['total_questions']}\n"
+                + (
+                    "This score counts."
+                    if result["counts_for_score"]
+                    else "This retry is recorded, but only your first score counts."
+                )
+            )
+        await query.edit_message_text(completion_text)
         return
 
     await _edit_current_question(query, context)
