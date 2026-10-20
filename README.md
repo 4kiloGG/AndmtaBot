@@ -140,7 +140,59 @@ Please create an issue or discuss significant changes with the project maintaine
 | Document | Description |
 |---|---|
 | [`doc/description.md`](doc/description.md) | Full product description |
+| [`doc/Execution_Plan.md`](doc/Execution_Plan.md) | Detailed architecture and implementation roadmap |
 | `README.md` | Project overview and contribution guide |
+
+---
+
+## Development Quickstart
+
+The first backend scaffold is in place under [`app/`](app). It currently provides:
+
+- A FastAPI application factory in [`app/main.py`](app/main.py)
+- Environment-based settings in [`app/config.py`](app/config.py)
+- A root health endpoint at `/health`
+- A versioned API status endpoint at `/api/v1/status`
+
+Create a virtual environment and install the development dependencies:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+```
+
+Run the API locally:
+
+```bash
+uvicorn app.main:app --reload
+```
+
+Run the Telegram bot after setting `ANDMTABOT_TELEGRAM_BOT_TOKEN` and starting the API:
+
+```bash
+andmtabot-bot
+```
+
+The same bot can be started without installing the console command:
+
+```bash
+python -m app.bot
+```
+
+Apply the PostgreSQL schema to Supabase by setting `ANDMTABOT_DATABASE_URL` to the
+Supabase connection string from the dashboard's **Connect** page, then run:
+
+```bash
+python scripts/apply_supabase_migration.py
+```
+
+Run the current standard-library checks:
+
+```bash
+python3 -m compileall app tests
+python3 -m unittest discover -s tests
+```
 
 ---
 
