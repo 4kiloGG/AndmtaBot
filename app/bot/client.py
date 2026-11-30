@@ -12,8 +12,14 @@ class BackendError(RuntimeError):
 
 
 class BackendClient:
-    def __init__(self, base_url: str) -> None:
-        self._client = httpx.AsyncClient(base_url=base_url.rstrip("/"), timeout=10.0)
+    def __init__(self, base_url: str, api_key: str) -> None:
+        if not api_key.strip():
+            raise ValueError("ANDMTABOT_BOT_API_KEY is required to call the API")
+        self._client = httpx.AsyncClient(
+            base_url=base_url.rstrip("/"),
+            timeout=10.0,
+            headers={"X-Bot-API-Key": api_key},
+        )
 
     async def close(self) -> None:
         await self._client.aclose()
