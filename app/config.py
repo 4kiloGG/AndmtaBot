@@ -6,7 +6,7 @@ can run before third-party dependencies are installed.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from os import environ
 from pathlib import Path
 
@@ -63,6 +63,7 @@ class Settings:
     master_admin_telegram_id: int | None = None
     redis_url: str = "redis://localhost:6379/0"
     telegram_bot_token: str = ""
+    bot_api_key: str = field(default="", repr=False)
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -77,6 +78,7 @@ class Settings:
             master_admin_telegram_id=_int_env("MASTER_ADMIN_TELEGRAM_ID"),
             redis_url=_env("REDIS_URL", cls.redis_url),
             telegram_bot_token=_env("TELEGRAM_BOT_TOKEN", cls.telegram_bot_token),
+            bot_api_key=_env("BOT_API_KEY", ""),
         )
 
 

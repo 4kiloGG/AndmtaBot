@@ -45,13 +45,16 @@ def build_application(
     if not settings.telegram_bot_token:
         raise ValueError("ANDMTABOT_TELEGRAM_BOT_TOKEN is required to start the bot")
 
+    if not settings.bot_api_key.strip():
+        raise ValueError("ANDMTABOT_BOT_API_KEY is required to start the bot")
+
     application = (
         ApplicationBuilder()
         .token(settings.telegram_bot_token)
         .post_shutdown(_close_backend)
         .build()
     )
-    application.bot_data["backend"] = BackendClient(settings.api_base_url)
+    application.bot_data["backend"] = BackendClient(settings.api_base_url, settings.bot_api_key)
 
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("help", help_command))

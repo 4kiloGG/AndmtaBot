@@ -10,6 +10,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
+from app.core.bot_auth import require_bot_api_key
 from app.core.permission_service import (
     ROLE_LEVELS,
     AccessDeniedError,
@@ -50,7 +51,7 @@ from app.schemas.bot import (
     WorkbookResponse,
 )
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_bot_api_key)])
 DbSession = Annotated[AsyncSession, Depends(get_db)]
 
 

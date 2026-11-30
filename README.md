@@ -180,12 +180,18 @@ The same bot can be started without installing the console command:
 python -m app.bot
 ```
 
+Set `ANDMTABOT_BOT_API_KEY` in `.env` to the same random secret for the API and bot
+(see `.env.example` for the generation command). Use HTTPS between separate hosts.
+
 Apply the PostgreSQL schema to Supabase by setting `ANDMTABOT_DATABASE_URL` to the
 Supabase connection string from the dashboard's **Connect** page, then run:
 
 ```bash
 python scripts/apply_supabase_migration.py
 ```
+
+Run migrations for existing deployments too, using the database owner connection.
+Set `ANDMTABOT_AUTO_CREATE_DB=false` in production; migrations apply the database access rules.
 
 Run the current standard-library checks:
 
